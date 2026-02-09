@@ -1,7 +1,7 @@
 # Mine tanker
 
 ## Refleksjon før start / brainstorming
-Har bruk rabbitqm før til enkel messaging av events. Vet at fra før at kafka ikke er en queue-based message broker, og at kafka er persistent i seg selv som gjør at man kan "finne igjen gamle events". 
+Har bruk rabbitqm før til enkel event-messaging basert på POST til backend. Vet også at Kafka ikke er kø-basert på samme måte, men en dist. log med persistens i seg selv som gjør at man kan "finne igjen gamle events". 
 
 
 Generere noe test json data med passende tema til tv2 play via LLM.
@@ -16,10 +16,25 @@ Generere noe test json data med passende tema til tv2 play via LLM.
 - ASYNC: for å ikke blokkere requests / kafka
     - goroutines
 
-### slag plan
+#### Oversikt over flyt i PoC
+```mermaid 
+flowchart LR
+    c[Klient]
+    m[Go Mikrotjeneste]
+    k[Kafka Broker]
+    a[Abonnent]
+    
+    c -->|POST <br>JSON| m
+    m -->|200 OK| c 
+    m -->|Produce| k
+    k --> |ACK| m
+    a -.->|Consume| k
+```
+
+### Plan
 - [ ] 1. init project
 - [ ] 2. kjør docker compose
-- [ ] 3. Få koblet go app til kafka instans / ctx 
+- [ ] 3. Få koblet go app til kafka instans
 - [ ] 4. start på http endpoints i go
     - POST
 - [ ] 5. Start med å produsere på topic med synkron "approach", enkelt
@@ -28,12 +43,15 @@ Generere noe test json data med passende tema til tv2 play via LLM.
 - 200 OK (ACK fra kafka)
 - 400 Ikke "godkjent" json 
 - 500 Noe er feil i kafka
-    - 503 kafke er nede
+    - 503 kafka er nede
     - 504 kafka timeout
 
-## Hendelser underveis
+## Underveis refleksjon / Hendelser
+- satt opp enkel http server ved bruk av https://pkg.go.dev/net/http 
+- fulgte [segmentio/kafka-go](https://github.com/segmentio/kafka-go)sin dokumentasjon for å lære å produsere events til topics
 
 ## Videre forbedringer
+- implementere en enkel klient som konsumerer events
 - overføre PoC til asynkron
 - logging
 - overvåkning via grafana
