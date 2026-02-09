@@ -7,12 +7,12 @@ import (
 )
 
 type Message struct {
-	Message string `json:"message"`
+	Message json.RawMessage `json:"message"`
 }
 
 func statusHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	resp := Message{Message: "Service is up!"}
+	resp := Message{Message: json.RawMessage(`"Service is up!"`)}
 	json.NewEncoder(w).Encode(resp)
 
 }
@@ -25,9 +25,15 @@ func eventHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
+	defer r.Body.Close()
 
-	resp := Message{Message: "Hello, world!"}
-	json.NewEncoder(w).Encode(resp)
+	// check if message field is empty
+	if len(msg.Message) == 0 || string(msg.Message) == "null" {
+		http.Error(w, "Message cannot be empty", http.StatusBadRequest)
+	}
+
+	w.WriteHeader(http.StatusOK)
+	log.Printf("Message received: %s", string(msg.Message))
 }
 
 func main() {
