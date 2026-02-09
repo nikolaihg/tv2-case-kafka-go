@@ -1,7 +1,15 @@
 # Mine tanker
 
 ## Refleksjon før start / brainstorming
-Har brukt queue based messaging en gang før (rabbitmq). Vet at kafka ikke er queuebased.
+Generere noe test json data med passende tema til tv2 play via LLM.
+
+### Tanker rundt arkitektur
+- API endpoints mottar POST requests
+- data sendes til ønsket kafka topic via producer
+- feilhåndtering
+    - håndtere hvis kafka er nede på ett eller annet vis
+- ASYNC: for å ikke blokkere requests / kafka
+    - goroutines
 
 ### slag plan
 - [ ] 1. init project
