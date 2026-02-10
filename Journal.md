@@ -52,9 +52,25 @@ flowchart LR
 - besluttet å prøve å bruke DI for kafka oppsett, slik at programmet kan vokse med mer config og lettere testing"
 - Hadde trøbbel med at kafka-go ikke fant topic, selv om compose inneholder `KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true` 
     - løste dette ved å lage topic manuelt i kafka docker containeren::
+
+### kommando huskeliste
+lag ny topic
 ```bash
-kafka-topics.sh --bootstrap-server localhost:9092 --create --topic play-events --partitions 3 --replication-factor 1
+kafka-topics.sh \
+--bootstrap-server localhost:9092 \
+--create --topic play-events \
+--partitions 3 \
+--replication-factor 1
+
 ```
+watch topic
+```bash
+kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic your-topic-name \
+  --from-beginning
+```
+
 
 ## Videre forbedringer
 - implementere en enkel klient som konsumerer events
