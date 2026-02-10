@@ -21,7 +21,7 @@ Generere noe test json data med passende tema til tv2 play via LLM.
 flowchart LR
     c[Klient]
     m[Go Mikrotjeneste]
-    k[Kafka Broker]
+    k[Kafka]
     a[Abonnent]
     
     c -->|POST <br>JSON| m
@@ -50,6 +50,11 @@ flowchart LR
 - satt opp enkel http server ved bruk av https://pkg.go.dev/net/http 
 - fulgte [segmentio/kafka-go](https://github.com/segmentio/kafka-go) sin dokumentasjon for å lære å produsere events til topics
 - besluttet å prøve å bruke DI for kafka oppsett, slik at programmet kan vokse med mer config og lettere testing"
+- Hadde trøbbel med at kafka-go ikke fant topic, selv om compose inneholder `KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true` 
+    - løste dette ved å lage topic manuelt i kafka docker containeren::
+```bash
+kafka-topics.sh --bootstrap-server localhost:9092 --create --topic play-events --partitions 3 --replication-factor 1
+```
 
 ## Videre forbedringer
 - implementere en enkel klient som konsumerer events
