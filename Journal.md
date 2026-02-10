@@ -49,6 +49,7 @@ flowchart LR
 ## Underveis refleksjon / Hendelser
 - satt opp enkel http server ved bruk av https://pkg.go.dev/net/http 
 - fulgte [segmentio/kafka-go](https://github.com/segmentio/kafka-go) sin dokumentasjon for å lære å produsere events til topics
+- besluttet å prøve å bruke DI for kafka oppsett, slik at programmet kan vokse med mer config og lettere testing"
 
 ## Videre forbedringer
 - implementere en enkel klient som konsumerer events
