@@ -10,49 +10,48 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
-type Message struct {
-	json.RawMessage
+type StatusResponse struct {
+	Status string `json:"status"`
 }
 
 var writer *kafka.Writer
 
+const MaxMessageSize = 1024 * 1024 // 1MB
+
 func statusHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	resp := Message{json.RawMessage(`"Service is up!"`)}
-	json.NewEncoder(w).Encode(resp)
-
+	json.NewEncoder(w).Encode(StatusResponse{Status: "Service is up!"})
 }
 
 func eventHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	var msg Message
+	r.Body = http.MaxBytesReader(w, r.Body, MaxMessageSize)
+
+	var msg json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+		if err.Error() == "http: request body too large" {
+			http.Error(w, "Message too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
 		return
 	}
-	defer r.Body.Close()
 
-	// check if message field is empty
-	if len(msg.RawMessage) == 0 || string(msg.RawMessage) == "null" {
-		http.Error(w, "Message cannot be empty", http.StatusBadRequest)
-		return
-	}
-
-	ctx, deadline := context.WithTimeout(context.Background(), 5*time.Second)
-	defer deadline()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
 	err := writer.WriteMessages(ctx, kafka.Message{
-		Value: msg.RawMessage,
+		Value: msg,
 		Time:  time.Now(),
 	})
 
 	if err != nil {
 		log.Printf("Write to kafka failed: %v", err)
-		http.Error(w, "Failed to persist event", http.StatusInternalServerError)
+		http.Error(w, "Failed to persist event", http.StatusServiceUnavailable)
 		return
 	}
-	log.Printf("Message received:\n %s", string(msg.RawMessage))
+	log.Printf("Message received:\n %s", string(msg))
 	w.WriteHeader(http.StatusOK)
 }
 

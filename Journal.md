@@ -1,22 +1,31 @@
 # Mine tanker
+## 1. Refleksjon før start
+Målet er å lage en PoC backend som:
+- mottar arbitrær JSON fra klient
+- persisterer data i Kafka
+- returnerer status til klient
+- prioriterer persistence fremfor datavalidering
 
-## Refleksjon før start / brainstorming
-Har bruk rabbitqm før til enkel event-messaging basert på POST til backend. Vet også at Kafka ikke er kø-basert på samme måte, men en dist. log med persistens i seg selv som gjør at man kan "finne igjen gamle events". 
+### Antagelser
+- "Arbitrær JSON" -> kun validering at input er gyldig JSON
+- Høy throughput kan være aktuelt?
+- Viktig med durability / persistens
 
+### Tidligere erfaringer
+Har tidligere brukt rabbitmq til enkel queue basert event messaging. Vet at Kafka fungerer annerledes
+- Distribuert log, persistens av events, og replay
+- Egner seg bedre til analyse og real time event streaming
 
-Generere noe test json data med passende tema til tv2 play via LLM.
+### Tidlig "kjøre plan"
+1. init project
+2. kjør docker compose
+3. Få koblet go app til kafka instans
+4. start på http endpoints
+5. Start med å produsere på topic med synkron "approach". 
+    -enkelt og følger oppgaven definisjon av program flyt: "Klient -> Backend API -> Kafka -> 200 OK"
 
-### Tanker rundt arkitektur
-- API endepunkter som mottar POST requests fra "client"
-- data sendes til ønsket kafka topic via producer
-- feilhåndtering
-    - Ikke verifisere struktur på json data
-        - bare verifisere at det gyldig JSON
-    - håndtere hvis kafka er nede på ett eller annet vis
-- ASYNC: for å ikke blokkere requests / kafka
-    - goroutines
-
-#### Oversikt over flyt i PoC
+## 2. Drøfting av arkitektur før start
+Lage ett enkelt diagram for å visualisere programflyten til meg selv: 
 ```mermaid 
 flowchart LR
     c[Klient]
@@ -31,29 +40,98 @@ flowchart LR
     a -.->|Consume| k
 ```
 
-### Plan
-- [ ] 1. init project
-- [ ] 2. kjør docker compose
-- [ ] 3. Få koblet go app til kafka instans
-- [ ] 4. start på http endpoints i go
-    - POST
-- [ ] 5. Start med å produsere på topic med synkron "approach", enkelt
+### Tanker rundt backend ansvar
+- HTTP endepunkt som mottar POST fra klient.
+- Backend validerer om klient sender gyldig JSON
+- Sender data videre til Kafka
+- Returnerer status til klient
+    - OK eller eventuelle Kafka feil
+- PoC har synkron flyt da den ikke returnerer 200 Ok før kafka writer er ferdig
+    - go func
+    - asynkron hadde gjort at klient ikke hadde for persitens garanti (oppgaven sa at persitens var viktig)
 
-### Feilmeldinger til client
-- 200 OK (ACK fra kafka)
-- 400 Ikke "godkjent" json 
-- 500 Noe er feil i kafka
-    - 503 kafka er nede
-    - 504 kafka timeout
+#### Feilhåndtering
+- 200 -> event lagret
+- 400 -> Invalid Json
+- 503 -> kafka nede
+- 504 -> backend / kafka timeout
 
-## Underveis refleksjon / Hendelser
-- satt opp enkel http server ved bruk av https://pkg.go.dev/net/http 
-- fulgte [segmentio/kafka-go](https://github.com/segmentio/kafka-go) sin dokumentasjon for å lære å produsere events til topics
-- besluttet å prøve å bruke DI for kafka oppsett, slik at programmet kan vokse med mer config og lettere testing"
-- Hadde trøbbel med at kafka-go ikke fant topic, selv om compose inneholder `KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true` 
-    - løste dette ved å lage topic manuelt i kafka docker containeren::
 
-### kommando huskeliste
+## 3. Implementasjon og beslutninger tatt underveis
+### Setup og Grunnleggende API
+- Initialiserte prosjektet (git og go), lagde http endepunkter
+    - net/http
+    - `POST /events`
+    - `GET /status`
+- testet at jeg kunne kjøre kafka med compose 
+
+### JSON håndtering
+- "Arbitrær JSON" -> `json.RawMessage`
+- kun syntaks validernig
+
+### Kafka integrasjon
+- Brukte segmentio/kafka-go
+- koblet til topic `play-events`
+- Problem
+    - kafka-go lagde ikke topic selv med auto-create
+- Løsning
+    - opprettet topic manuelt i container
+
+
+### Fant ut at Kafka har message size limit
+- leste at kafka har message size limit og tenkte at dette kunne bli påvirket av å sende store JSON filer som blir om til message
+- Løste det ved å sjekke at JSON filen var >1mb da den kommer inn med http endepunktet
+
+### Testing 
+- curl script med LLM generert JSON som ligner "aktuell" tv2 play data.
+- kafka consumer script i container for å inspisere at alt kom på plass.
+
+### Dependency Injection for Kafka writer
+
+## 4. Problemer under veis
+- Kafka har message size limit
+- Lærte at HTTP request kan være raskere enn Kafka writes under høy last -> potensiell bottleneck
+    - backpressue?
+    - intern kø med go channels?
+
+## 5. Refleksjon rundt problemene som oppstod
+- Message size limit og potensiell bottleneck rundt at i en high througput situasjon så kan HTTP requests være raskere enn Kafka writes, ført til en ide om å implementere noe ala dette i backended:
+    - go channel som intern kø
+    - async prossess mellom klient->backend->kafka->OK
+
+## 6. Videre forberdringer 
+### Sikkerhet / Durability
+- Bedre logging
+    - Strukturert med log/slog
+    - Logge hvor requests kommer fra (IP, request id)
+- Microservice og kafka kommuniserer med TCP, viktig å passe på at TLS er konfigurert hvis PoC skal produksjonstest
+- Bruk HTTPS mellom klient og backend i prod!
+- Vurdere om man skal legge til auth mellom Klient og Backend API 
+    - API key
+    - JWT
+- ratelimiting mellom klient og backend
+- Sjekke i backend at den arbitrære json ikke overstiger kafkas message limit (1mb?)
+
+### Testing
+- Unit testing
+- Integration testing
+    - f.eks. http endepunkter testes med httptest
+- DI / abstraksjon rundt kafka producer for testing
+    - mock kafka writer
+
+### Infrastruktur
+- Bruk miljøvariabler (.env) for mer oversiktlig konfigurasjon av applikasjonen.
+- Lage Dockerfil til go applikasjon slik at kan brukes i docker compose sammen med kafka
+- Overvåking av tjenesten med Grafana og Prometheus
+
+### PoC forbedringer
+- Dele applikasjonen opp i packages for modularitet
+- Lage en form for kø (go channel?) i backend for å håndtere høy load, siden HTTP requests kan være mye raskere enn kafka writes:
+    - backpressure, retry strategy, HTTP 429
+- KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=false i kafka config, da i produksjon så setter man topics manuelt
+- Implementere en enkel klient som konsumerer events
+
+## 7. kommando huskeliste
 lag ny topic
 ```bash
 kafka-topics.sh \
@@ -67,22 +145,6 @@ watch topic
 ```bash
 kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 \
-  --topic your-topic-name \
+  --topic play-events \
   --from-beginning
 ```
-
-
-## Videre forbedringer
-- implementere en enkel klient som konsumerer events
-- overføre PoC til asynkron
-- logging
-- Splitte opp main.go til pakker for oversikt
-
-- overvåkning via grafana
-- Dockerfil for "go microservice app"
-    - kan integreres i docker compose for enkelt dev startup
-- Testing
-    - Unit testing med go's innebygde bibliotek
-    - Integration testing (Teste HTTP endepunkter med httptest)
-- Buffer i GO mikrotjeneste
-    - i tilfelle kommunikasjon mellom micro -> kafka er tregere enn http requests inn i microservicen

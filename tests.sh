@@ -53,4 +53,16 @@ curl -X POST "$API_URL" \
 }' \
   -w "\nHTTP Status: %{http_code}\n\n"
 
+sleep 5
+
+echo "Sending third event..."
+
+curl -X POST "$API_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "eblabl": "blabla",
+    }
+}' \
+  -w "\nHTTP Status: %{http_code}\n\n"
+
 echo "Done!"
